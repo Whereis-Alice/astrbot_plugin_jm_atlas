@@ -172,16 +172,12 @@ class TestFormatHelp:
 
     def test_format_help_contains_commands(self):
         """测试帮助信息包含所有命令"""
-        # 验证帮助文本的核心内容
-        help_text = """📚 JM Atlas - 漫画下载插件
-【基本命令】
-/jmatlas-download <ID>     - 下载指定ID的本子
-/jmatlas-search <关键词> - 搜索漫画
-/jmatlas-info <ID>    - 查看本子详情
-"""
-        assert "/jmatlas-download" in help_text
-        assert "/jmatlas-search" in help_text
-        assert "/jmatlas-info" in help_text
+        from astrbot_plugin_jm_atlas.utils.formatter import MessageFormatter
+
+        help_text = MessageFormatter.format_help()
+        assert "/jm 或 /禁漫下载" in help_text
+        assert "/jms 或 /禁漫搜" in help_text
+        assert "/jmi 或 /禁漫详情" in help_text
 
 
 class TestFormatError:
@@ -221,7 +217,7 @@ class TestFormatRecommendHelp:
         from astrbot_plugin_jm_atlas.utils.formatter import MessageFormatter
 
         help_text = MessageFormatter.format_recommend_help()
-        assert "/jmatlas-recommend" in help_text
+        assert "/jmrec " in help_text
         assert "分类" in help_text
 
 

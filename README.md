@@ -10,7 +10,7 @@ AstrBot 的 JM 漫画搜索、浏览和下载插件。可以用命令查询漫�
 
 1. 使用 **AstrBot 4.16 或更新的 4.x 版本**。在 WebUI 的插件管理中选择从 GitHub 安装，填入仓库地址。 [JM Atlas 仓库](https://github.com/Whereis-Alice/astrbot_plugin_jm_atlas)
 2. 在准备开放的每个会话中向 AstrBot 发送内置命令 `/sid`，复制它返回的完整会话 ID。
-3. 在 JM Atlas 的插件配置中找到 **会话白名单**（`session_whitelist`），逐项填入这些 ID 并保存。配置生效后，在该会话发送 `/jmatlas-help` 查看用法。
+3. 在 JM Atlas 的插件配置中找到 **会话白名单**（`session_whitelist`），逐项填入这些 ID 并保存。配置生效后，在该会话发送 `/jmhelp` 或 `/禁漫帮助` 查看用法。
 
 手动安装时，将项目放入 AstrBot 工作目录的 `data/plugins/astrbot_plugin_jm_atlas/`，在 AstrBot 使用的 Python 环境中安装依赖，然后重新加载插件。
 
@@ -45,41 +45,43 @@ python -m pip install -r data/plugins/astrbot_plugin_jm_atlas/requirements.txt
 
 下表使用 `/` 作为 AstrBot 的唤醒前缀。若部署中使用了其他前缀，请按实际配置输入。尖括号里的参数必填，方括号里的参数选填，输入命令时省略括号。
 
-| 用途 | 命令 | 示例 |
+| 用途 | 命令 | 中文用法示例 |
 | --- | --- | --- |
-| 查看帮助 | `/jmatlas-help` | `/jmatlas-help` |
-| 搜索漫画 | `/jmatlas-search <关键词> [页码]` | `/jmatlas-search tag:全彩 2` |
-| 查看详情 | `/jmatlas-info <漫画ID>` | `/jmatlas-info 123456` |
-| 查看排行榜 | `/jmatlas-rank [类型] [分类] [页码]` | `/jmatlas-rank week hanman 1` |
-| 推荐浏览 | `/jmatlas-recommend [分类] [排序] [时间] [页码]` | `/jmatlas-recommend hanman hot week 1` |
-| 下载整本 | `/jmatlas-download <漫画ID>` | `/jmatlas-download 123456` |
-| 下载单章 | `/jmatlas-chapter <漫画ID> <章节序号>` | `/jmatlas-chapter 123456 2` |
+| 查看帮助 | `/jmhelp` | `/禁漫帮助` |
+| 搜索漫画 | `/jms <关键词> [页码]` | `/禁漫搜 标签：全彩 2` |
+| 查看详情 | `/jmi <漫画ID>` | `/禁漫详情 123456` |
+| 查看排行榜 | `/jmrank [类型] [分类] [页码]` | `/禁漫排行 本周 韩漫` |
+| 推荐浏览 | `/jmrec [分类] [排序] [时间] [页码]` | `/禁漫推荐 韩漫 热门 本周 2` |
+| 下载整本 | `/jm <漫画ID>` | `/禁漫下载 123456` |
+| 下载单章 | `/jmc <漫画ID> <章节序号>` | `/禁漫章节 123456 2` |
 
-搜索默认查全部类型，也可使用 `tag:`（标签）、`author:`（作者）、`actor:`（角色）、`work:`（作品）。榜单类型为 `day`、`week`、`month`。推荐浏览的筛选参数可用 `/jmatlas-recommend help` 查看。单章下载使用从 1 开始的章节序号。
+`/禁漫搜索` 也可搜索。默认按关键词综合查询，可以加 `标签：`、`作者：`、`角色：` 或 `作品：` 前缀，英文前缀 `tag:`、`author:`、`actor:`、`work:` 也可用。榜单类型支持 `今日`、`本周`、`本月`，对应 `day`、`week`、`month`。发送 `/禁漫推荐 帮助` 查看筛选项。单章下载使用从 1 开始的章节序号。
 
 ### 追更订阅
 
-| 命令 | 用途 |
-| --- | --- |
-| `/jmatlas-subscribe <漫画ID>` | 从当前章节开始追更 |
-| `/jmatlas-subscriptions` | 查看当前会话的订阅 |
-| `/jmatlas-update <漫画ID>` | 下载订阅后新增、尚未领取的章节。未订阅时下载整本 |
-| `/jmatlas-unsubscribe <漫画ID>` | 取消当前会话的订阅 |
+| 用途 | 命令 | 中文别名 |
+| --- | --- | --- |
+| 从当前章节开始追更 | `/jmsub <漫画ID>` | `/禁漫订阅 <漫画ID>` |
+| 查看当前会话的订阅 | `/jmsublist` | `/禁漫订阅列表` |
+| 下载尚未领取的新增章节，未订阅时下载整本 | `/jmupdate <漫画ID>` | `/禁漫更新 <漫画ID>` |
+| 取消当前会话的订阅 | `/jmunsub <漫画ID>` | `/禁漫取消订阅 <漫画ID>` |
 
-每个会话有自己的订阅记录。插件检测到新章节后会发消息提醒，用户可用 `/jmatlas-update` 领取。收取完整章节后才更新领取进度。`subscribe_check_interval` 控制后台检查间隔，默认每小时检查一次，设为 `0` 可停用推送。
+插件在发现新章节后提醒对应会话。完整下载并交付后才更新该会话的领取进度。`subscribe_check_interval` 默认每小时检查一次，设为 `0` 可停用推送。
 
 ### 账号和收藏
 
 插件使用一个 JM 账号供该实例的账号功能使用。登录、退出、状态和收藏命令只允许 `admin_list` 中的用户在已加入白名单的私聊中使用。可以在 WebUI 填写 `jm_username` 和 `jm_password`，供收藏功能按需登录。
 
-| 命令 | 用途 |
-| --- | --- |
-| `/jmatlas-login <用户名> <密码>` | 手动登录，同样建议通过 WebUI 管理凭据 |
-| `/jmatlas-logout` | 退出登录。如果 WebUI 仍保存有账号凭据，下次访问收藏夹时会重新登录 |
-| `/jmatlas-status` | 查看登录状态 |
-| `/jmatlas-favorites [页码] [收藏夹ID]` | 查看收藏夹 |
-| `/jmatlas-favorites add <漫画ID>` | 添加收藏 |
-| `/jmatlas-favorites del <漫画ID>` | 取消收藏 |
+| 用途 | 命令 | 中文别名 |
+| --- | --- | --- |
+| 手动登录 | `/jmlogin <用户名> <密码>` | `/禁漫登录 <用户名> <密码>` |
+| 退出登录 | `/jmlogout` | `/禁漫退出` |
+| 查看登录状态 | `/jmstatus` | `/禁漫状态` |
+| 查看收藏夹 | `/jmfav [页码] [收藏夹ID]` | `/禁漫收藏 [页码] [收藏夹ID]` |
+| 添加收藏 | `/jmfav add <漫画ID>` | `/禁漫收藏 添加 123456` |
+| 取消收藏 | `/jmfav del <漫画ID>` | `/禁漫收藏 取消 123456` |
+
+若 WebUI 仍保存着账号凭据，退出登录后再次访问收藏夹会自动登录。
 
 ## 常用设置
 
@@ -111,7 +113,7 @@ python -m pip install -r data/plugins/astrbot_plugin_jm_atlas/requirements.txt
 
 **搜索或下载提示连接失败。** 检查 AstrBot 所在机器或容器的网络，以及 `client_type`、`client_domain` 和代理配置。依赖缺失时，用 AstrBot 的 Python 环境重新安装 `requirements.txt`。
 
-**已经装了 JM-Cosmos II。** 两套插件可同时安装。JM Atlas 使用独立的插件 ID、配置、数据目录和命令。首次安装后请重新设置会话白名单和其他所需选项。
+**已经装了 JM-Cosmos II。** 两个插件共用 `/jm` 等命令，请在 AstrBot 中只启用其中一个。JM Atlas 有自己的插件 ID、配置和数据目录，首次安装时请重新设置会话白名单。由 JM Atlas v1.0.0 升级时，`/jmatlas-*` 命令仍可用。
 
 ## 许可证与来源
 

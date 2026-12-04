@@ -50,7 +50,7 @@ class MessageFormatter:
             lines.append(f"📝 简介: {desc}")
 
         lines.append("━━━━━━━━━━━━━━━━━━━━━")
-        lines.append("💡 使用 /jmatlas-download <ID> 下载此本子")
+        lines.append("💡 使用 /jm <ID> 下载此本子")
 
         return "\n".join(lines)
 
@@ -91,9 +91,9 @@ class MessageFormatter:
             lines.append("")
 
         lines.append("━━━━━━━━━━━━━━━━━━━━━")
-        lines.append("💡 使用 /jmatlas-info <ID> 查看详情")
-        lines.append("💡 使用 /jmatlas-download <ID> 直接下载")
-        lines.append(f"💡 使用 /jmatlas-search {keyword} {page + 1} 查看下一页")
+        lines.append("💡 使用 /jmi <ID> 查看详情")
+        lines.append("💡 使用 /jm <ID> 直接下载")
+        lines.append(f"💡 使用 /jms {keyword} {page + 1} 查看下一页")
         lines.append("💡 可加前缀指定类型: tag: / author: / actor:")
 
         return "\n".join(lines)
@@ -144,9 +144,9 @@ class MessageFormatter:
         cat_arg = "" if category == "all" else f" {category}"
         lines.append("")
         lines.append("━━━━━━━━━━━━━━━━━━━━━")
-        lines.append("💡 使用 /jmatlas-info <ID> 查看详情")
-        lines.append("💡 使用 /jmatlas-download <ID> 直接下载")
-        lines.append(f"💡 使用 /jmatlas-rank {ranking_type}{cat_arg} {page + 1} 查看下一页")
+        lines.append("💡 使用 /jmi <ID> 查看详情")
+        lines.append("💡 使用 /jm <ID> 直接下载")
+        lines.append(f"💡 使用 /jmrank {ranking_type}{cat_arg} {page + 1} 查看下一页")
         lines.append("")
         lines.append("📊 类型: day(日榜) · week(周榜) · month(月榜)")
         lines.append("📂 可加分类: hanman·doujin·single·short·meiman·3d·cosplay")
@@ -210,13 +210,10 @@ class MessageFormatter:
 
         lines.append("")
         lines.append("━━━━━━━━━━━━━━━━━━━━━")
-        lines.append("💡 使用 /jmatlas-info <ID> 查看详情")
-        lines.append("💡 使用 /jmatlas-download <ID> 直接下载")
-        lines.append(f"💡 使用 /jmatlas-recommend ... {page + 1} 查看下一页")
-        lines.append("")
-        lines.append("📂 分类: all·doujin·single·short·hanman·meiman·3d·cosplay")
-        lines.append("📊 排序: hot(热门)·new(最新)·pic(图多)·like(点赞)")
-        lines.append("⏰ 时间: day(今日)·week(本周)·month(本月)·all(全部)")
+        lines.append("💡 使用 /jmi <ID> 查看详情")
+        lines.append("💡 使用 /jm <ID> 直接下载")
+        lines.append(f"💡 下一页：/jmrec {category} {order_by} {time_range} {page + 1}")
+        lines.append("💡 查看筛选用法：/禁漫推荐 帮助")
 
         return "\n".join(lines)
 
@@ -231,7 +228,8 @@ class MessageFormatter:
         return """🎯 推荐浏览使用帮助
 
 【命令格式】
-/jmatlas-recommend [分类] [排序] [时间] [页码]
+/jmrec [分类] [排序] [时间] [页码]
+/禁漫推荐 [分类] [排序] [时间] [页码]
 
 【分类选项】
 all(全部) doujin(同人) single(单本)
@@ -242,14 +240,14 @@ short(短篇) hanman(韩漫) meiman(美漫)
 hot(热门) new(最新) pic(图多) like(点赞)
 
 【时间选项】
-day(今日) week(本周) month(本月) all(全部)
+day(今日) week(本周) month(本月) all(全部时间)
 
 【使用示例】
-/jmatlas-recommend                  → 本周全分类热门
-/jmatlas-recommend hanman           → 本周韩漫热门
-/jmatlas-recommend all hot day      → 今日全分类热门
-/jmatlas-recommend doujin new week  → 本周同人最新
-/jmatlas-recommend 3d hot month 2   → 本月3D热门第2页"""
+/jmrec                  → 本周全分类热门
+/jmrec hanman           → 本周韩漫热门
+/jmrec all hot day      → 今日全分类热门
+/jmrec doujin new week  → 本周同人最新
+/禁漫推荐 3D 热门 本月 2 → 本月 3D 热门第 2 页"""
 
     @staticmethod
     def format_favorites(albums: list[dict], folders: list[dict], page: int = 1) -> str:
@@ -288,10 +286,10 @@ day(今日) week(本周) month(本月) all(全部)
 
         lines.append("")
         lines.append("━━━━━━━━━━━━━━━━━━━━━")
-        lines.append("💡 使用 /jmatlas-favorites <页码> 翻页")
-        lines.append("💡 使用 /jmatlas-favorites <页码> <收藏夹ID> 查看特定收藏夹")
-        lines.append("💡 使用 /jmatlas-favorites add <本子ID> 收藏本子")
-        lines.append("💡 使用 /jmatlas-favorites del <本子ID> 取消收藏")
+        lines.append("💡 使用 /jmfav <页码> 翻页")
+        lines.append("💡 使用 /jmfav <页码> <收藏夹ID> 查看特定收藏夹")
+        lines.append("💡 使用 /jmfav add <本子ID> 收藏本子")
+        lines.append("💡 使用 /jmfav del <本子ID> 取消收藏")
 
         return "\n".join(lines)
 
@@ -319,8 +317,8 @@ day(今日) week(本周) month(本月) all(全部)
                 lines.append(f"   已记录章节: {sub.get('last_count', 0)}")
 
         lines.append("━━━━━━━━━━━━━━━━━━━━━")
-        lines.append("💡 /jmatlas-subscribe <ID> 订阅 · /jmatlas-unsubscribe <ID> 取消订阅")
-        lines.append("💡 /jmatlas-update <ID> 下载新章节")
+        lines.append("💡 /jmsub <ID> 订阅 · /jmunsub <ID> 取消订阅")
+        lines.append("💡 /jmupdate <ID> 下载新章节")
 
         return "\n".join(lines)
 
@@ -415,40 +413,32 @@ day(今日) week(本周) month(本月) all(全部)
         Returns:
             帮助信息字符串
         """
-        return """📚 JM Atlas - 漫画下载插件
+        return """📚 JM Atlas
 
-【基本命令】
-/jmatlas-download <ID>     - 下载指定ID的本子
-/jmatlas-chapter <ID> <章节> - 下载指定本子的指定章节
-/jmatlas-search <关键词> [页码] - 搜索漫画（支持 tag:/author:/actor: 前缀）
-/jmatlas-info <ID>    - 查看本子详情
-/jmatlas-rank      - 查看排行榜（可加分类，如 week hanman）
-/jmatlas-recommend       - 推荐浏览（分类/排序/时间）
-/jmatlas-help      - 显示此帮助信息
+找漫画
+搜索：/jms 或 /禁漫搜 <关键词> [页码]
+详情：/jmi 或 /禁漫详情 <ID>
+排行：/jmrank 或 /禁漫排行 [日/周/月] [分类] [页码]
+推荐：/jmrec 或 /禁漫推荐 [分类] [排序] [时间] [页码]
 
-【账号命令】
-/jmatlas-login <用户名> <密码> - 登录JM账号
-/jmatlas-logout   - 登出账号
-/jmatlas-status   - 查看登录状态
-/jmatlas-favorites      - 查看我的收藏（add/del 收藏或取消，需登录）
+下载
+整本：/jm 或 /禁漫下载 <ID>
+单章：/jmc 或 /禁漫章节 <ID> <章节序号>
 
-【订阅命令】
-/jmatlas-subscribe <ID>     - 订阅本子更新
-/jmatlas-unsubscribe <ID>   - 取消订阅
-/jmatlas-subscriptions      - 查看订阅列表
-/jmatlas-update <ID>  - 下载新增章节
+追更
+订阅：/jmsub 或 /禁漫订阅 <ID>
+取消：/jmunsub 或 /禁漫取消订阅 <ID>
+列表：/jmsublist 或 /禁漫订阅列表
+下载新章：/jmupdate 或 /禁漫更新 <ID>
 
-【使用示例】
-/jmatlas-download 123456       - 下载ID为123456的本子
-/jmatlas-search 标签名 2    - 搜索包含该标签的漫画（第2页）
-/jmatlas-rank week     - 查看周排行榜
-/jmatlas-recommend hanman    - 浏览韩漫热门
-/jmatlas-recommend help      - 查看推荐功能详细帮助
-/jmatlas-favorites 1         - 查看收藏夹第1页
+账号与收藏（白名单内的管理员私聊）
+登录：/jmlogin 或 /禁漫登录 <用户名> <密码>
+退出：/jmlogout 或 /禁漫退出
+状态：/jmstatus 或 /禁漫状态
+收藏：/jmfav 或 /禁漫收藏 [页码或添加/取消] [收藏夹ID或漫画ID]
 
-【说明】
-• 下载的文件将自动打包发送
-• 登录后可访问收藏夹等功能"""
+示例：/禁漫搜 标签：全彩 2 · /jm 123456
+推荐筛选：/禁漫推荐 帮助"""
 
     @staticmethod
     def format_error(error_type: str, detail: str = "") -> str:

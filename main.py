@@ -25,6 +25,7 @@ from .core import (
     SubscriptionManager,
     classify_exception,
 )
+from .core.constants import SEARCH_MODE_NAMES
 from .llm_tools import TOOL_NAMES, AtlasDownloadTool, AtlasLookupTool
 from .utils import MessageFormatter, generate_album_filename, send_with_recall
 
@@ -37,10 +38,16 @@ def is_album_id(value: object) -> bool:
 
 
 def parse_search_query(keyword: str) -> tuple[str, str]:
-    prefix, separator, term = keyword.strip().partition(":")
-    if separator and prefix.lower() in {"tag", "author", "actor", "work"}:
-        return prefix.lower(), term.strip()
-    return "site", keyword.strip()
+    keyword = keyword.strip()
+    parts = re.split(r"[:：]", keyword, maxsplit=1)
+    if len(parts) == 2:
+        prefix, term = parts
+        for mode in ("tag", "author", "actor", "work"):
+            if prefix.lower() in (mode, SEARCH_MODE_NAMES[mode]):
+                return mode, term.strip()
+        if prefix == "角色":
+            return "actor", term.strip()
+    return "site", keyword
 
 
 def lookup_metadata(album: dict) -> dict:
@@ -65,7 +72,7 @@ def lookup_metadata(album: dict) -> dict:
     PLUGIN_NAME,
     "Whereis-Alice",
     "JM漫画下载插件 - 支持搜索、下载禁漫天堂的漫画本子，支持加密PDF/ZIP打包",
-    "1.0.0",
+    "1.0.1",
     "https://github.com/Whereis-Alice/astrbot_plugin_jm_atlas",
 )
 class JMAtlasPlugin(Star):
@@ -228,23 +235,21 @@ class JMAtlasPlugin(Star):
         if reserved:
             self.quota_manager.refund(event.get_sender_id())
 
-    @filter.command("jmatlas-help")
+    @filter.command("jmhelp", alias={"禁漫帮助", "jmatlas-help"})
     async def help_command(self, event: AstrMessageEvent):
         """显示帮助信息"""
         allowed, error = self._check_permission(event)
         yield event.plain_result(MessageFormatter.format_help() if allowed else error)
 
-    @filter.command("jmatlas-download")
+    @filter.command("jm", alias={"禁漫下载", "jmatlas-download"})
     async def download_album_command(self, event: AstrMessageEvent, album_id: str = ""):
-        """下载整本漫画。用法：/jmatlas-download <漫画ID>"""
+        """下载整本漫画。用法：/jm <漫画ID>"""
         allowed, error = self._check_permission(event)
         if not allowed:
             yield event.plain_result(error)
             return
         if not is_album_id(album_id):
-            yield event.plain_result(
-                "❌ 请提供数字漫画 ID。用法：/jmatlas-download <漫画ID>"
-            )
+            yield event.plain_result("❌ 请提供数字漫画 ID。用法：/jm <漫画ID>")
             return
 
         yield event.plain_result(f"⏳ 开始下载本子 {album_id}，请稍候...")
@@ -279,11 +284,11 @@ class JMAtlasPlugin(Star):
         except Exception as exc:
             logger.debug(f"下载前预览失败: {exc}")
 
-    @filter.command("jmatlas-chapter")
+    @filter.command("jmc", alias={"禁漫章节", "jmatlas-chapter"})
     async def download_photo_command(
         self, event: AstrMessageEvent, album_id: str = "", chapter_index: str = ""
     ):
-        """下载指定章节。用法：/jmatlas-chapter <漫画ID> <章节序号>"""
+        """下载指定章节。用法：/jmc <漫画ID> <章节序号>"""
         allowed, error = self._check_permission(event)
         if not allowed:
             yield event.plain_result(error)
@@ -293,9 +298,7 @@ class JMAtlasPlugin(Star):
             or not is_album_id(chapter_index)
             or int(chapter_index) < 1
         ):
-            yield event.plain_result(
-                "❌ 用法：/jmatlas-chapter <数字漫画ID> <从1开始的章节序号>"
-            )
+            yield event.plain_result("❌ 用法：/jmc <数字漫画ID> <从1开始的章节序号>")
             return
 
         yield event.plain_result(
@@ -468,17 +471,17 @@ class JMAtlasPlugin(Star):
         )
         return message
 
-    @filter.command("jmatlas-search")
+    @filter.command("jms", alias={"禁漫搜", "jmatlas-search", "禁漫搜索"})
     async def search_command(
         self, event: AstrMessageEvent, keyword: str = "", page: int = 1
     ):
         """
         搜索漫画
 
-        用法: /jmatlas-search <关键词> [页码]
-        支持搜索类型前缀: tag: / author: / actor: / work:
-        示例: /jmatlas-search 标签名
-        示例: /jmatlas-search tag:全彩 2
+        用法: /jms <关键词> [页码]
+        支持标签、作者、角色、作品，也可用 tag:/author:/actor:/work:。
+        示例: /jms 标签名
+        示例: /jms tag:全彩 2
         """
         # 权限检查
         has_perm, error_msg = self._check_permission(event)
@@ -488,9 +491,9 @@ class JMAtlasPlugin(Star):
 
         if not keyword:
             yield event.plain_result(
-                "❌ 请提供搜索关键词\n用法: /jmatlas-search <关键词> [页码]\n"
-                "搜索类型: tag:标签 author:作者 actor:角色 work:作品\n"
-                "示例: /jmatlas-search 标签名\n示例: /jmatlas-search tag:全彩 2"
+                "❌ 请提供搜索关键词\n用法: /jms <关键词> [页码]\n"
+                "可用前缀：标签：、作者：、角色：、作品：\n"
+                "示例：/禁漫搜 标签：全彩 2"
             )
             return
 
@@ -515,8 +518,6 @@ class JMAtlasPlugin(Star):
             page = 1
 
         try:
-            from .core.constants import SEARCH_MODE_NAMES
-
             mode_name = SEARCH_MODE_NAMES.get(mode, "综合")
             yield event.plain_result(
                 f"🔍 正在搜索[{mode_name}]: {search_term} (第{page}页)..."
@@ -539,13 +540,13 @@ class JMAtlasPlugin(Star):
             etype, emsg = classify_exception(e)
             yield event.plain_result(MessageFormatter.format_error(etype, emsg))
 
-    @filter.command("jmatlas-info")
+    @filter.command("jmi", alias={"禁漫详情", "jmatlas-info"})
     async def info_command(self, event: AstrMessageEvent, album_id: str = ""):
         """
         查看本子详情
 
-        用法: /jmatlas-info <ID>
-        示例: /jmatlas-info 123456
+        用法: /jmi <ID>
+        示例: /jmi 123456
         """
         # 权限检查
         has_perm, error_msg = self._check_permission(event)
@@ -555,7 +556,7 @@ class JMAtlasPlugin(Star):
 
         if not album_id:
             yield event.plain_result(
-                "❌ 请提供本子ID\n用法: /jmatlas-info <ID>\n示例: /jmatlas-info 123456"
+                "❌ 请提供本子ID\n用法: /jmi <ID>\n示例: /jmi 123456"
             )
             return
 
@@ -608,7 +609,7 @@ class JMAtlasPlugin(Star):
             etype, emsg = classify_exception(e)
             yield event.plain_result(MessageFormatter.format_error(etype, emsg))
 
-    @filter.command("jmatlas-rank")
+    @filter.command("jmrank", alias={"禁漫排行", "jmatlas-rank"})
     async def ranking_command(
         self,
         event: AstrMessageEvent,
@@ -619,8 +620,8 @@ class JMAtlasPlugin(Star):
         """
         查看排行榜
 
-        用法: /jmatlas-rank [day/week/month] [分类] [页码]
-        示例: /jmatlas-rank week hanman 1
+        用法: /jmrank [day/week/month] [分类] [页码]
+        示例: /jmrank week hanman 1
         """
         # 权限检查
         has_perm, error_msg = self._check_permission(event)
@@ -631,6 +632,20 @@ class JMAtlasPlugin(Star):
         from .core.browser import JMBrowser
 
         categories = JMBrowser.get_category_list()
+        localized_args = {
+            MessageFormatter.CATEGORY_NAMES[category].lower(): category
+            for category in categories
+        }
+        localized_args.update(
+            {
+                "今日": "day",
+                "本周": "week",
+                "本月": "month",
+                "日": "day",
+                "周": "week",
+                "月": "month",
+            }
+        )
 
         # 智能解析参数：榜单类型 / 分类 / 页码，顺序任意
         ranking_type = "week"
@@ -641,6 +656,7 @@ class JMAtlasPlugin(Star):
             if arg is None:
                 continue
             arg_lower = str(arg).lower().strip()
+            arg_lower = localized_args.get(arg_lower, arg_lower)
             if arg_lower in ("day", "week", "month"):
                 ranking_type = arg_lower
             elif arg_lower.isdigit():
@@ -650,8 +666,8 @@ class JMAtlasPlugin(Star):
             else:
                 yield event.plain_result(
                     f"❌ 无效参数: {arg}\n"
-                    "用法: /jmatlas-rank [day/week/month] [分类] [页码]\n"
-                    "示例: /jmatlas-rank week hanman 1"
+                    "用法: /jmrank [day/week/month] [分类] [页码]\n"
+                    "示例：/禁漫排行 本周 韩漫"
                 )
                 return
 
@@ -685,7 +701,7 @@ class JMAtlasPlugin(Star):
             etype, emsg = classify_exception(e)
             yield event.plain_result(MessageFormatter.format_error(etype, emsg))
 
-    @filter.command("jmatlas-recommend")
+    @filter.command("jmrec", alias={"禁漫推荐", "jmatlas-recommend"})
     async def recommend_command(
         self,
         event: AstrMessageEvent,
@@ -697,8 +713,8 @@ class JMAtlasPlugin(Star):
         """
         推荐浏览 - 按分类/排序/时间浏览漫画
 
-        用法: /jmatlas-recommend [分类] [排序] [时间] [页码]
-        示例: /jmatlas-recommend hanman hot week 1
+        用法: /jmrec [分类] [排序] [时间] [页码]
+        示例: /jmrec hanman hot week 1
         """
         # 权限检查
         has_perm, error_msg = self._check_permission(event)
@@ -712,6 +728,15 @@ class JMAtlasPlugin(Star):
         categories = JMBrowser.get_category_list()
         orders = JMBrowser.get_order_list()
         times = JMBrowser.get_time_list()
+        localized_args = {
+            MessageFormatter.CATEGORY_NAMES[name].lower(): name for name in categories
+        }
+        localized_args.update(
+            {MessageFormatter.ORDER_NAMES[name]: name for name in orders}
+        )
+        localized_args.update(
+            {MessageFormatter.TIME_NAMES[name]: name for name in times}
+        )
 
         # 默认值
         category = "all"
@@ -725,7 +750,7 @@ class JMAtlasPlugin(Star):
         time_set = False
 
         # 如果第一个参数是 help，显示帮助
-        if arg1 and arg1.lower() == "help":
+        if arg1 and arg1.lower() in ("help", "帮助"):
             yield event.plain_result(MessageFormatter.format_recommend_help())
             return
 
@@ -736,6 +761,7 @@ class JMAtlasPlugin(Star):
                 continue
 
             arg_lower = str(arg).lower().strip()
+            arg_lower = localized_args.get(arg_lower, arg_lower)
 
             # 尝试解析为页码（纯数字）
             if arg_lower.isdigit():
@@ -785,7 +811,7 @@ class JMAtlasPlugin(Star):
 
             # 未知参数，显示帮助提示
             yield event.plain_result(
-                f"❌ 未知参数: {arg}\n💡 使用 /jmatlas-recommend help 查看帮助"
+                f"❌ 未知参数: {arg}\n💡 使用 /jmrec help 查看帮助"
             )
             return
 
@@ -825,15 +851,15 @@ class JMAtlasPlugin(Star):
             etype, emsg = classify_exception(e)
             yield event.plain_result(MessageFormatter.format_error(etype, emsg))
 
-    @filter.command("jmatlas-login")
+    @filter.command("jmlogin", alias={"禁漫登录", "jmatlas-login"})
     async def login_command(
         self, event: AstrMessageEvent, username: str = "", password: str = ""
     ):
         """
         登录JM账号（仅限私聊）
 
-        用法: /jmatlas-login <用户名> <密码>
-        示例: /jmatlas-login myuser mypass
+        用法: /jmlogin <用户名> <密码>
+        示例: /jmlogin myuser mypass
         """
         # 权限检查
         has_perm, error_msg = self._check_account_permission(event)
@@ -844,7 +870,7 @@ class JMAtlasPlugin(Star):
         # 参数检查
         if not username or not password:
             yield event.plain_result(
-                "❌ 请提供用户名和密码\n用法: /jmatlas-login <用户名> <密码>\n示例: /jmatlas-login myuser mypass"
+                "❌ 请提供用户名和密码\n用法: /jmlogin <用户名> <密码>\n示例: /jmlogin myuser mypass"
             )
             return
 
@@ -862,12 +888,12 @@ class JMAtlasPlugin(Star):
             logger.error(f"登录失败: {type(e).__name__}")
             yield event.plain_result("❌ 登录失败，请检查账号配置和站点连通性")
 
-    @filter.command("jmatlas-logout")
+    @filter.command("jmlogout", alias={"禁漫退出", "jmatlas-logout"})
     async def logout_command(self, event: AstrMessageEvent):
         """
         登出JM账号
 
-        用法: /jmatlas-logout
+        用法: /jmlogout
         """
         # 权限检查
         has_perm, error_msg = self._check_account_permission(event)
@@ -882,12 +908,12 @@ class JMAtlasPlugin(Star):
         else:
             yield event.plain_result(f"❌ {message}")
 
-    @filter.command("jmatlas-status")
+    @filter.command("jmstatus", alias={"禁漫状态", "jmatlas-status"})
     async def status_command(self, event: AstrMessageEvent):
         """
         查看登录状态
 
-        用法: /jmatlas-status
+        用法: /jmstatus
         """
         # 权限检查
         has_perm, error_msg = self._check_account_permission(event)
@@ -901,10 +927,10 @@ class JMAtlasPlugin(Star):
             yield event.plain_result(f"✅ 已登录\n👤 用户名: {status['username']}")
         else:
             yield event.plain_result(
-                "❌ 当前未登录\n💡 使用 /jmatlas-login <用户名> <密码> 登录"
+                "❌ 当前未登录\n💡 使用 /jmlogin <用户名> <密码> 登录"
             )
 
-    @filter.command("jmatlas-favorites")
+    @filter.command("jmfav", alias={"禁漫收藏", "jmatlas-favorites"})
     async def favorites_command(
         self, event: AstrMessageEvent, arg1: str = None, arg2: str = None
     ):
@@ -912,12 +938,12 @@ class JMAtlasPlugin(Star):
         查看我的收藏 / 收藏 / 取消收藏本子
 
         用法:
-          /jmatlas-favorites [页码] [收藏夹ID]   查看收藏
-          /jmatlas-favorites add <本子ID>        收藏指定本子
-          /jmatlas-favorites del <本子ID>        取消收藏指定本子
-        示例: /jmatlas-favorites 1
-        示例: /jmatlas-favorites add 123456
-        示例: /jmatlas-favorites del 123456
+          /jmfav [页码] [收藏夹ID]   查看收藏
+          /jmfav add <本子ID>        收藏指定本子
+          /jmfav del <本子ID>        取消收藏指定本子
+        示例: /jmfav 1
+        示例: /jmfav add 123456
+        示例: /jmfav del 123456
         """
         # 权限检查
         has_perm, error_msg = self._check_account_permission(event)
@@ -928,21 +954,22 @@ class JMAtlasPlugin(Star):
         # 检查登录状态
         logged_in, login_msg = await self.auth_manager.ensure_logged_in()
         if not logged_in:
-            yield event.plain_result(f"❌ {login_msg}\n💡 请先使用 /jmatlas-login 登录")
+            yield event.plain_result(f"❌ {login_msg}\n💡 请先使用 /jmlogin 登录")
             return
 
         client = self.auth_manager.get_client()
 
         # 子命令：收藏 / 取消收藏本子
         sub = str(arg1).lower().strip() if arg1 is not None else ""
+        sub = {"添加": "add", "取消": "del", "删除": "del"}.get(sub, sub)
         if sub in ("add", "del", "remove"):
             is_add = sub == "add"
             album_id = str(arg2).strip() if arg2 is not None else ""
             if not is_album_id(album_id):
                 verb = "add" if is_add else "del"
                 yield event.plain_result(
-                    f"❌ 请提供有效的本子ID\n用法: /jmatlas-favorites {verb} <本子ID>\n"
-                    f"示例: /jmatlas-favorites {verb} 123456"
+                    f"❌ 请提供有效的本子ID\n用法: /jmfav {verb} <本子ID>\n"
+                    f"示例: /jmfav {verb} 123456"
                 )
                 return
 
@@ -989,12 +1016,12 @@ class JMAtlasPlugin(Star):
 
     # ==================== 订阅功能 ====================
 
-    @filter.command("jmatlas-subscribe")
+    @filter.command("jmsub", alias={"禁漫订阅", "jmatlas-subscribe"})
     async def subscribe_command(self, event: AstrMessageEvent, album_id: str = ""):
         """
         订阅本子更新
 
-        用法: /jmatlas-subscribe <ID>
+        用法: /jmsub <ID>
         """
         has_perm, error_msg = self._check_permission(event)
         if not has_perm:
@@ -1002,7 +1029,7 @@ class JMAtlasPlugin(Star):
             return
 
         if not album_id:
-            yield event.plain_result("❌ 请提供本子ID\n用法: /jmatlas-subscribe <ID>")
+            yield event.plain_result("❌ 请提供本子ID\n用法: /jmsub <ID>")
             return
 
         album_id = str(album_id).strip()
@@ -1042,12 +1069,12 @@ class JMAtlasPlugin(Star):
         else:
             yield event.plain_result("❌ 订阅失败，请稍后重试")
 
-    @filter.command("jmatlas-unsubscribe")
+    @filter.command("jmunsub", alias={"禁漫取消订阅", "jmatlas-unsubscribe"})
     async def unsubscribe_command(self, event: AstrMessageEvent, album_id: str = ""):
         """
         取消订阅
 
-        用法: /jmatlas-unsubscribe <ID>
+        用法: /jmunsub <ID>
         """
         has_perm, error_msg = self._check_permission(event)
         if not has_perm:
@@ -1055,7 +1082,7 @@ class JMAtlasPlugin(Star):
             return
 
         if not album_id:
-            yield event.plain_result("❌ 请提供本子ID\n用法: /jmatlas-unsubscribe <ID>")
+            yield event.plain_result("❌ 请提供本子ID\n用法: /jmunsub <ID>")
             return
 
         album_id = str(album_id).strip()
@@ -1065,12 +1092,12 @@ class JMAtlasPlugin(Star):
         else:
             yield event.plain_result(f"ℹ️ 本会话未订阅本子 {album_id}")
 
-    @filter.command("jmatlas-subscriptions")
+    @filter.command("jmsublist", alias={"禁漫订阅列表", "jmatlas-subscriptions"})
     async def subscription_list_command(self, event: AstrMessageEvent):
         """
         查看本会话的订阅列表
 
-        用法: /jmatlas-subscriptions
+        用法: /jmsublist
         """
         has_perm, error_msg = self._check_permission(event)
         if not has_perm:
@@ -1080,15 +1107,15 @@ class JMAtlasPlugin(Star):
         subs = self.subscription_manager.list_for(event.unified_msg_origin)
         yield event.plain_result(MessageFormatter.format_subscriptions(subs))
 
-    @filter.command("jmatlas-update")
+    @filter.command("jmupdate", alias={"禁漫更新", "jmatlas-update"})
     async def update_command(self, event: AstrMessageEvent, album_id: str = ""):
-        """下载订阅后的新章节。用法：/jmatlas-update <漫画ID>"""
+        """下载订阅后的新章节。用法：/jmupdate <漫画ID>"""
         allowed, error = self._check_permission(event)
         if not allowed:
             yield event.plain_result(error)
             return
         if not is_album_id(album_id):
-            yield event.plain_result("❌ 用法：/jmatlas-update <数字漫画ID>")
+            yield event.plain_result("❌ 用法：/jmupdate <数字漫画ID>")
             return
 
         key = event.unified_msg_origin, album_id
@@ -1193,7 +1220,7 @@ class JMAtlasPlugin(Star):
             f"🔔 订阅更新\n"
             f"【{album_id}】{title}\n"
             f"章节: {last} → {current}\n"
-            f"💡 /jmatlas-update {album_id} 获取新章节，或 /jmatlas-download {album_id} 下载全部"
+            f"💡 /jmupdate {album_id} 获取新章节，或 /jm {album_id} 下载全部"
         )
         return await self.context.send_message(umo, MessageChain([Comp.Plain(text)]))
 

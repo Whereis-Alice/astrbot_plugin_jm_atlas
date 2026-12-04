@@ -202,7 +202,7 @@ class JMAuthManager(JMClientMixin):
         if self.config.has_credentials():
             return await self.auto_login()
 
-        return False, "未登录，请在插件设置中配置账号或使用 /jmatlas-login"
+        return False, "未登录，请在插件设置中配置账号或使用 /jmlogin"
 
     def logout(self) -> tuple[bool, str]:
         """
