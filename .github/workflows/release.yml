@@ -1,0 +1,55 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "要发布的版本标签，例如 v1.0.0"
+        required: true
+        type: string
+
+env:
+  ARCHIVE_PREFIX: astrbot_plugin_jm_atlas
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Determine tag
+        id: release
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        shell: bash
+        run: |
+          TAG="${INPUT_TAG:-$GITHUB_REF_NAME}"
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid release tag: $TAG" >&2
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "archive=${ARCHIVE_PREFIX}-${TAG}.zip" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout tagged version
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ steps.release.outputs.tag }}
+          persist-credentials: false
+
+      - name: Build release archive
+        env:
+          ARCHIVE_NAME: ${{ steps.release.outputs.archive }}
+        run: git archive --format=zip --prefix="$ARCHIVE_PREFIX/" --output="$ARCHIVE_NAME" HEAD
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release.outputs.tag }}
+          name: JM Atlas ${{ steps.release.outputs.tag }}
+          files: ${{ steps.release.outputs.archive }}
+          fail_on_unmatched_files: true
+          generate_release_notes: true

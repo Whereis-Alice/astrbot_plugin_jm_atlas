@@ -1,0 +1,7 @@
+name: astrbot_plugin_jm_atlas
+display_name: JM Atlas
+desc: JM 漫画查询和下载，支持会话白名单、LLM 工具、文件打包和订阅提醒。
+version: v1.0.0
+author: Whereis-Alice
+repo: https://github.com/Whereis-Alice/astrbot_plugin_jm_atlas
+astrbot_version: ">=4.16,<5"

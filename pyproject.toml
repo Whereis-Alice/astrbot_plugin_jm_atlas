@@ -1,0 +1,11 @@
+[project]
+name = "astrbot-plugin-jm-atlas"
+version = "1.0.0"
+description = "AstrBot JM 漫画查询、下载和订阅插件"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "jmcomic>=2.7.0",
+    "pymupdf>=1.23.0",
+    "pyzipper>=0.3.6",
+]
