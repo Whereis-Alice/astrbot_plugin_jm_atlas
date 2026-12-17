@@ -61,6 +61,7 @@ class AtlasDownloadTool(FunctionTool):
     description: str = (
         "用户希望下载漫画时，按明确的漫画编号下载并发送到当前会话。"
         "可选 chapter_index 只下载一章，省略时下载整本。"
+        "可选 output_format 指定 zip、pdf、long_img 或 none；省略时沿用插件设置。"
         "若搜索到多本且无法确定目标，请先询问用户。"
     )
     parameters: dict = Field(
@@ -73,17 +74,25 @@ class AtlasDownloadTool(FunctionTool):
                     "minimum": 1,
                     "description": "从 1 开始的章节序号。",
                 },
+                "output_format": {
+                    "type": "string",
+                    "enum": ["zip", "pdf", "long_img", "none"],
+                    "description": "输出格式。zip、pdf、long_img 或 none；省略时使用插件配置。",
+                },
             },
             "required": ["album_id"],
             "additionalProperties": False,
         }
     )
-    download: Callable[[AstrMessageEvent | None, object, object], Awaitable[str]] = (
-        Field(repr=False)
-    )
+    download: Callable[
+        [AstrMessageEvent | None, object, object, object], Awaitable[str]
+    ] = Field(repr=False)
 
     async def call(self, context: ContextWrapper[AstrAgentContext], **kwargs) -> str:
         event = getattr(context.context, "event", None)
         return await self.download(
-            event, kwargs.get("album_id"), kwargs.get("chapter_index")
+            event,
+            kwargs.get("album_id"),
+            kwargs.get("chapter_index"),
+            kwargs.get("output_format"),
         )

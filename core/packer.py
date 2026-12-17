@@ -36,6 +36,35 @@ _LONG_IMG_MAX_PER_STRIP = 30  # 单段长图最多包含的图片数
 _IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 
 
+def validate_pdf(
+    path: Path, *, password: str = "", min_size: int = 32
+) -> tuple[bool, str]:
+    """校验 PDF 文件头、大小和至少一个可读页面。"""
+    try:
+        if not path.is_file():
+            return False, "PDF 文件不存在"
+        if path.stat().st_size < min_size:
+            return False, "PDF 文件过小，可能生成不完整"
+        with path.open("rb") as stream:
+            if stream.read(5) != b"%PDF-":
+                return False, "PDF 文件头无效"
+        if not PYMUPDF_AVAILABLE:
+            return True, ""
+        document = fitz.open(path)
+        try:
+            if document.needs_pass and (
+                not password or not document.authenticate(password)
+            ):
+                return False, "PDF 加密密码无法验证"
+            if document.page_count < 1:
+                return False, "PDF 没有有效页面"
+        finally:
+            document.close()
+        return True, ""
+    except Exception as exc:
+        return False, f"PDF 无法读取: {exc}"
+
+
 def _collect_images_sorted(source_dir: Path) -> list[Path]:
     """递归收集图片并按“自然顺序”排序。
 
@@ -225,6 +254,7 @@ class JMPacker:
 
             # 创建PDF
             doc = fitz.open()
+            failed_images = 0
 
             for img_path in image_files:
                 try:
@@ -239,7 +269,17 @@ class JMPacker:
                     doc.insert_pdf(imgpdf)
                     imgpdf.close()
                 except Exception:
-                    continue  # 跳过无法处理的图片
+                    failed_images += 1
+
+            if failed_images:
+                doc.close()
+                return PackResult(
+                    success=False,
+                    output_path=None,
+                    format="pdf",
+                    encrypted=False,
+                    error_message=f"有 {failed_images} 张图片无法加入 PDF，已停止生成以避免交付不完整文件",
+                )
 
             if doc.page_count == 0:
                 doc.close()
@@ -264,6 +304,17 @@ class JMPacker:
                 doc.save(output_path)
 
             doc.close()
+
+            valid, validation_error = validate_pdf(output_path, password=self.password)
+            if not valid:
+                output_path.unlink(missing_ok=True)
+                return PackResult(
+                    success=False,
+                    output_path=None,
+                    format="pdf",
+                    encrypted=False,
+                    error_message=validation_error,
+                )
 
             return PackResult(
                 success=True,

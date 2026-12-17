@@ -4,8 +4,35 @@
 测试 core/packer.py 中的 JMPacker 类和 PackResult 数据类。
 """
 
+import binascii
+import struct
 import zipfile
+import zlib
 from pathlib import Path
+
+import pytest
+
+
+def _write_solid_png(path: Path, color: tuple[int, int, int], size: int = 8) -> None:
+    """写一个不依赖 Pillow 的小型 RGB PNG，供 PDF 测试使用。"""
+
+    raw = b"".join(b"\x00" + bytes(color) * size for _ in range(size))
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        checksum = binascii.crc32(kind + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", checksum)
+
+    payload = b"\x89PNG\r\n\x1a\n"
+    payload += chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0))
+    payload += chunk(b"IDAT", zlib.compress(raw))
+    payload += chunk(b"IEND", b"")
+    path.write_bytes(payload)
+
+
+def _fitz_or_skip():
+    """PyMuPDF 是 PDF 测试的运行时依赖，未安装时跳过相关测试。"""
+
+    return pytest.importorskip("fitz")
 
 
 class TestPackResult:
@@ -230,3 +257,126 @@ class TestZipEncryptionFailClosed:
 
         assert result.success is True
         assert result.encrypted is False
+
+
+class TestJMPackerPdf:
+    """使用自建纯色图片和真实 PyMuPDF 验证 PDF 交付结果。"""
+
+    def test_pdf_pages_follow_natural_chapter_and_page_order(self, tmp_path):
+        fitz = _fitz_or_skip()
+        from core.packer import JMPacker, validate_pdf
+
+        source = tmp_path / "source"
+        pages = [
+            ("10/1.png", (255, 0, 255)),
+            ("1/10.png", (0, 0, 255)),
+            ("2/1.png", (255, 255, 0)),
+            ("1/2.png", (0, 255, 0)),
+            ("1/1.png", (255, 0, 0)),
+        ]
+        for relative, color in pages:
+            image = source / relative
+            image.parent.mkdir(parents=True, exist_ok=True)
+            _write_solid_png(image, color)
+
+        result = JMPacker("pdf").pack(source, "ordered", tmp_path)
+
+        assert result.success
+        assert result.output_path == tmp_path / "ordered.pdf"
+        assert validate_pdf(result.output_path) == (True, "")
+        with fitz.open(result.output_path) as document:
+            actual_colors = [page.get_pixmap().pixel(0, 0) for page in document]
+        assert actual_colors == [
+            (255, 0, 0),
+            (0, 255, 0),
+            (0, 0, 255),
+            (255, 255, 0),
+            (255, 0, 255),
+        ]
+
+    def test_corrupt_image_rejects_entire_pdf_without_partial_output(self, tmp_path):
+        _fitz_or_skip()
+        from core.packer import JMPacker
+
+        source = tmp_path / "source"
+        source.mkdir()
+        _write_solid_png(source / "1.png", (255, 0, 0))
+        (source / "2.png").write_bytes(b"not a readable image")
+        _write_solid_png(source / "3.png", (0, 0, 255))
+
+        result = JMPacker("pdf").pack(source, "incomplete", tmp_path)
+
+        assert result.success is False
+        assert result.output_path is None
+        assert "1 张图片" in result.error_message
+        assert "不完整" in result.error_message
+        assert not (tmp_path / "incomplete.pdf").exists()
+
+    def test_empty_source_does_not_produce_pdf(self, tmp_path):
+        _fitz_or_skip()
+        from core.packer import JMPacker
+
+        source = tmp_path / "empty"
+        source.mkdir()
+        (source / "notes.txt").write_text("no images", encoding="utf-8")
+
+        result = JMPacker("pdf").pack(source, "empty", tmp_path)
+
+        assert result.success is False
+        assert result.output_path is None
+        assert "未找到图片" in result.error_message
+        assert not (tmp_path / "empty.pdf").exists()
+
+    @pytest.mark.parametrize("password", ["", "correct-horse"])
+    def test_plain_and_encrypted_output_validate(self, tmp_path, password):
+        fitz = _fitz_or_skip()
+        from core.packer import JMPacker, validate_pdf
+
+        source = tmp_path / "source"
+        source.mkdir()
+        _write_solid_png(source / "1.png", (25, 50, 75))
+
+        result = JMPacker("pdf", password=password).pack(source, "album", tmp_path)
+
+        assert result.success
+        assert result.encrypted is bool(password)
+        assert validate_pdf(result.output_path, password=password) == (True, "")
+        with fitz.open(result.output_path) as document:
+            assert bool(document.needs_pass) is bool(password)
+            if password:
+                assert document.authenticate(password)
+            assert document.page_count == 1
+
+        if password:
+            for rejected_password in ["", "wrong-password"]:
+                valid, error = validate_pdf(
+                    result.output_path, password=rejected_password
+                )
+                assert valid is False
+                assert "密码" in error
+
+
+class TestValidatePdf:
+    @pytest.mark.parametrize(
+        "content,error_fragment",
+        [
+            (None, "不存在"),
+            (b"%PDF-1.7", "过小"),
+            (b"not a pdf" * 10, "文件头"),
+            (b"%PDF-1.7\n" + b"truncated object\n" * 5, "无法读取"),
+        ],
+    )
+    def test_missing_or_incomplete_pdf_is_rejected(
+        self, tmp_path, content, error_fragment
+    ):
+        _fitz_or_skip()
+        from core.packer import validate_pdf
+
+        output = tmp_path / "invalid.pdf"
+        if content is not None:
+            output.write_bytes(content)
+
+        valid, error = validate_pdf(output)
+
+        assert valid is False
+        assert error_fragment in error

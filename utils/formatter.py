@@ -424,6 +424,7 @@ day(今日) week(本周) month(本月) all(全部时间)
 下载
 整本：/jm 或 /禁漫下载 <ID>
 单章：/jmc 或 /禁漫章节 <ID> <章节序号>
+PDF：/jmpdf 或 /禁漫PDF <ID>
 
 追更
 订阅：/jmsub 或 /禁漫订阅 <ID>

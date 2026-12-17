@@ -40,6 +40,25 @@ class TestConfigManagerDefaults:
         """测试并发设置"""
         assert config_manager.max_concurrent_photos == 3
         assert config_manager.max_concurrent_images == 5
+        assert config_manager.max_concurrent_downloads == 1
+
+    def test_download_and_delivery_settings_are_normalized(self, data_dir):
+        from core.base import JMConfigManager
+
+        manager = JMConfigManager(
+            {
+                "download_dir": "downloads",
+                "pack_format": "PDF",
+                "direct_upload_mode": "ONEBOT",
+                "max_concurrent_downloads": 99,
+                "onebot_shared_download_dir": "shared",
+            },
+            data_dir,
+        )
+        assert manager.pack_format == "pdf"
+        assert manager.direct_upload_mode == "onebot"
+        assert manager.max_concurrent_downloads == 5
+        assert manager.onebot_shared_download_dir == manager.download_dir / "shared"
 
     def test_pack_format_default(self, config_manager):
         """测试默认打包格式"""

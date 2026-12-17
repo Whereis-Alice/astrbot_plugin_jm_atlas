@@ -86,7 +86,8 @@ class JMConfigManager:
     @property
     def pack_format(self) -> str:
         """打包格式"""
-        return self.plugin_config.get("pack_format", "zip")
+        value = str(self.plugin_config.get("pack_format", "zip")).lower()
+        return value if value in {"zip", "pdf", "long_img", "none"} else "zip"
 
     @property
     def pack_password(self) -> str:
@@ -174,6 +175,45 @@ class JMConfigManager:
     def auto_recall_delay(self) -> int:
         """自动撤回延迟（秒）"""
         return self.plugin_config.get("auto_recall_delay", 60)
+
+    @property
+    def direct_upload_mode(self) -> str:
+        """文件交付方式：auto、event 或 onebot。"""
+        mode = str(self.plugin_config.get("direct_upload_mode", "auto")).lower()
+        return mode if mode in {"auto", "event", "onebot"} else "auto"
+
+    @property
+    def onebot_shared_download_dir(self) -> Path | None:
+        """NapCat 能读取的共享下载根目录。"""
+        raw = str(self.plugin_config.get("onebot_shared_download_dir", "") or "").strip()
+        path = Path(raw).expanduser() if raw else None
+        if path is not None and not path.is_absolute():
+            return self.download_dir / path
+        return path
+
+    @property
+    def onebot_download_dir(self) -> str:
+        """共享目录在 NapCat 或 OneBot 容器中的路径。"""
+        return str(self.plugin_config.get("onebot_download_dir", "") or "").strip()
+
+    @property
+    def direct_upload_max_mb(self) -> int:
+        """直传文件大小上限，0 表示不限制。"""
+        try:
+            return max(0, int(self.plugin_config.get("direct_upload_max_mb", 0)))
+        except (TypeError, ValueError):
+            return 0
+
+    @property
+    def max_concurrent_downloads(self) -> int:
+        """整本、单章及 LLM 下载共享的并发任务数。"""
+        try:
+            return max(
+                1,
+                min(5, int(self.plugin_config.get("max_concurrent_downloads", 1))),
+            )
+        except (TypeError, ValueError):
+            return 1
 
     @property
     def daily_download_limit(self) -> int:

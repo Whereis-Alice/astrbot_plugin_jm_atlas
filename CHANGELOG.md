@@ -1,5 +1,13 @@
 # 更新日志
 
+## JM Atlas v1.1.0（2026-12-17）
+
+- 新增 `/jmpdf <ID>`、`/禁漫PDF <ID>` 和 `/禁漫pdf <ID>`，可直接生成整本 PDF。
+- LLM 下载工具新增 `output_format`，可按请求选择 ZIP、PDF、长图或仅保存到服务器。
+- 新增 OneBot/NapCat 文件直传模式，支持群文件和私聊文件，并增加共享目录映射与文件大小检查。
+- PDF 在发现坏图、缺页或校验失败时不会交付不完整文件；失败会保留下载内容并返还本次配额。
+- 本次功能参考 `astrbot-plugin-jmdownloader` 的 PDF 与 OneBot 交付能力，仍由 JM Atlas 独立管理命令、白名单和配额。
+
 ## JM Atlas v1.0.1（2026-12-04）
 
 - 恢复 `/jm`、`/jms` 等原插件命令，新增对应中文别名，并兼容 JM Atlas v1.0.0 的 `/jmatlas-*` 写法。

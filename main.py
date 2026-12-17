@@ -28,6 +28,7 @@ from .core import (
 from .core.constants import SEARCH_MODE_NAMES
 from .llm_tools import TOOL_NAMES, AtlasDownloadTool, AtlasLookupTool
 from .utils import MessageFormatter, generate_album_filename, send_with_recall
+from .utils.delivery import DeliveryError, send_file, supports_direct_upload
 
 # 插件名称常量
 PLUGIN_NAME = "astrbot_plugin_jm_atlas"
@@ -72,7 +73,7 @@ def lookup_metadata(album: dict) -> dict:
     PLUGIN_NAME,
     "Whereis-Alice",
     "JM漫画下载插件 - 支持搜索、下载禁漫天堂的漫画本子，支持加密PDF/ZIP打包",
-    "1.0.1",
+    "1.1.0",
     "https://github.com/Whereis-Alice/astrbot_plugin_jm_atlas",
 )
 class JMAtlasPlugin(Star):
@@ -98,6 +99,9 @@ class JMAtlasPlugin(Star):
 
         # 初始化下载管理器
         self.download_manager = JMDownloadManager(self.config_manager)
+        self._download_semaphore = asyncio.Semaphore(
+            self.config_manager.max_concurrent_downloads
+        )
 
         # 初始化浏览查询器
         self.browser = JMBrowser(self.config_manager)
@@ -252,10 +256,29 @@ class JMAtlasPlugin(Star):
             yield event.plain_result("❌ 请提供数字漫画 ID。用法：/jm <漫画ID>")
             return
 
-        yield event.plain_result(f"⏳ 开始下载本子 {album_id}，请稍候...")
+        await event.send(MessageChain([Comp.Plain(f"⏳ 开始处理本子 {album_id}，请稍候...")]))
         if self.config_manager.send_cover_preview:
             await self._send_download_preview(event, album_id)
         _, message = await self._download_and_deliver(event, album_id)
+        yield event.plain_result(message)
+
+    @filter.command("jmpdf", alias={"禁漫PDF", "禁漫pdf", "jm-pdf"})
+    async def download_pdf_command(self, event: AstrMessageEvent, album_id: str = ""):
+        """将整本漫画打包为 PDF。用法：/jmpdf <漫画ID>"""
+        allowed, error = self._check_permission(event)
+        if not allowed:
+            yield event.plain_result(error)
+            return
+        if not is_album_id(album_id):
+            yield event.plain_result("❌ 请提供数字漫画 ID。用法：/jmpdf <漫画ID>")
+            return
+
+        await event.send(
+            MessageChain([Comp.Plain(f"⏳ 开始处理本子 {album_id} 的 PDF 下载，请稍候...")])
+        )
+        _, message = await self._download_and_deliver(
+            event, album_id, output_format="pdf"
+        )
         yield event.plain_result(message)
 
     async def _send_download_preview(
@@ -301,8 +324,8 @@ class JMAtlasPlugin(Star):
             yield event.plain_result("❌ 用法：/jmc <数字漫画ID> <从1开始的章节序号>")
             return
 
-        yield event.plain_result(
-            f"⏳ 开始下载本子 {album_id} 的第 {chapter_index} 章..."
+        await event.send(
+            MessageChain([Comp.Plain(f"⏳ 开始处理本子 {album_id} 的第 {chapter_index} 章...")])
         )
         _, message = await self._download_and_deliver(
             event, album_id, int(chapter_index)
@@ -317,6 +340,60 @@ class JMAtlasPlugin(Star):
         *,
         skip_photos: int = 0,
         for_llm: bool = False,
+        output_format: str | None = None,
+    ) -> tuple[bool, str]:
+        """所有下载入口共用并发限制，排队期间不占用配额。"""
+        permission = self._llm_permission if for_llm else self._check_permission
+        allowed, error = permission(event)
+        if not allowed:
+            return False, error
+        raw_format = (
+            output_format
+            if output_format is not None
+            else self.config_manager.pack_format
+        )
+        selected_format = raw_format.lower() if isinstance(raw_format, str) else ""
+        if selected_format not in {
+            "zip",
+            "pdf",
+            "long_img",
+            "none",
+        }:
+            return False, "❌ 输出格式无效，可选 zip、pdf、long_img 或 none"
+        if (
+            selected_format != "none"
+            and self.config_manager.direct_upload_mode == "onebot"
+            and not supports_direct_upload(event)
+        ):
+            return (
+                False,
+                "❌ 已强制使用 OneBot 直传，但当前会话没有可用的 aiocqhttp/NapCat 接口",
+            )
+        if self._download_semaphore.locked():
+            await event.send(
+                MessageChain(
+                    [Comp.Plain(f"⏳ 本子 {album_id} 已加入下载队列，请稍候...")]
+                )
+            )
+        async with self._download_semaphore:
+            return await self._download_and_deliver_job(
+                event,
+                album_id,
+                chapter_index,
+                skip_photos=skip_photos,
+                for_llm=for_llm,
+                output_format=selected_format,
+            )
+
+    async def _download_and_deliver_job(
+        self,
+        event: AstrMessageEvent,
+        album_id: str,
+        chapter_index: int | None = None,
+        *,
+        skip_photos: int = 0,
+        for_llm: bool = False,
+        output_format: str | None = None,
     ) -> tuple[bool, str]:
         """下载、打包并向当前会话发送。完整交付后才提交配额和章节进度。"""
         allowed, error = (
@@ -325,11 +402,14 @@ class JMAtlasPlugin(Star):
         if not allowed:
             return False, error
 
+        selected_format = output_format or self.config_manager.pack_format
+
         ok, denial, reserved = self._reserve_quota(event)
         if not ok:
             return False, denial
 
         completed = False
+        delivery_notice = ""
         try:
             progress = self._make_progress_callback(event, for_llm=for_llm)
             if chapter_index is None:
@@ -350,9 +430,10 @@ class JMAtlasPlugin(Star):
                 logger.warning(f"下载 {album_id} 失败: {result.error_message}")
                 return False, "❌ 下载失败，请检查编号、站点连通性或管理员日志"
 
-            packer = JMPacker(
-                self.config_manager.pack_format, self.config_manager.pack_password
-            )
+            if selected_format == "pdf" and not result.all_success:
+                return False, "❌ 部分图片或章节下载失败，已停止生成 PDF，已下载内容保留在服务器"
+
+            packer = JMPacker(selected_format, self.config_manager.pack_password)
             output_name = generate_album_filename(
                 album_id=album_id,
                 password=self.config_manager.pack_password,
@@ -375,19 +456,24 @@ class JMAtlasPlugin(Star):
                 return False, error
 
             if packed.format != "none":
-                chain = MessageChain(
-                    [
-                        Comp.File(
-                            name=packed.output_path.name, file=str(packed.output_path)
-                        )
-                    ]
-                )
-                if self.config_manager.auto_recall_enabled:
-                    await send_with_recall(
-                        event, chain, self.config_manager.auto_recall_delay
+                direct_mode = self.config_manager.direct_upload_mode
+                if direct_mode == "onebot" and not supports_direct_upload(event):
+                    raise DeliveryError(
+                        "已强制使用 OneBot 直传，但当前会话没有可用的 aiocqhttp/NapCat 接口。"
                     )
-                else:
-                    await event.send(chain)
+                direct_upload = direct_mode == "onebot" or (
+                    direct_mode == "auto" and supports_direct_upload(event)
+                )
+                delivery_notice = await send_file(
+                    event,
+                    packed.output_path,
+                    direct_upload=direct_upload,
+                    shared_root=self.config_manager.onebot_shared_download_dir,
+                    onebot_root=self.config_manager.onebot_download_dir,
+                    max_size_mb=self.config_manager.direct_upload_max_mb,
+                    recall=self.config_manager.auto_recall_enabled,
+                    recall_delay=self.config_manager.auto_recall_delay,
+                )
 
             completed = result.all_success
             if (
@@ -405,8 +491,15 @@ class JMAtlasPlugin(Star):
                     f"第 {chapter_index} 章" if chapter_index is not None else "整本"
                 )
                 notice = "（部分图片或章节下载失败）" if not result.all_success else ""
-                return completed, f"漫画 {album_id} {scope}：{status}{notice}。"
-            return completed, MessageFormatter.format_download_result(result, packed)
+                suffix = f" {delivery_notice}" if delivery_notice else ""
+                return completed, f"漫画 {album_id} {scope}：{status}{notice}。{suffix}"
+            message = MessageFormatter.format_download_result(result, packed)
+            if delivery_notice:
+                message += f"\n{delivery_notice}"
+            return completed, message
+        except DeliveryError as exc:
+            logger.warning(f"漫画 {album_id} 文件交付失败: {exc}")
+            return False, f"❌ 文件交付失败：{exc}\n已保留本地文件，未扣除本次配额。"
         except Exception as exc:
             logger.exception(f"下载或发送漫画 {album_id} 失败: {exc}")
             return False, "❌ 下载或文件发送失败，请查看管理员日志"
@@ -455,7 +548,11 @@ class JMAtlasPlugin(Star):
             return "查询失败，请检查编号或站点连通性。"
 
     async def _download_for_llm(
-        self, event: AstrMessageEvent | None, album_id: object, chapter_index: object
+        self,
+        event: AstrMessageEvent | None,
+        album_id: object,
+        chapter_index: object,
+        output_format: object = None,
     ) -> str:
         allowed, error = self._llm_permission(event)
         if not allowed:
@@ -466,8 +563,17 @@ class JMAtlasPlugin(Star):
             type(chapter_index) is not int or chapter_index < 1
         ):
             return "chapter_index 必须是从 1 开始的整数。"
+        if output_format is not None and (
+            not isinstance(output_format, str)
+            or output_format not in {"zip", "pdf", "long_img", "none"}
+        ):
+            return "output_format 必须是 zip、pdf、long_img 或 none。"
         _, message = await self._download_and_deliver(
-            event, album_id, chapter_index, for_llm=True
+            event,
+            album_id,
+            chapter_index,
+            for_llm=True,
+            output_format=output_format,
         )
         return message
 
@@ -1126,7 +1232,9 @@ class JMAtlasPlugin(Star):
         try:
             skip = self.subscription_manager.get_last_count(*key)
             if skip is None:
-                yield event.plain_result(f"本会话尚未订阅 {album_id}，开始下载整本...")
+                await event.send(
+                    MessageChain([Comp.Plain(f"本会话尚未订阅 {album_id}，开始处理整本下载...")])
+                )
                 _, message = await self._download_and_deliver(event, album_id)
                 yield event.plain_result(message)
                 return
@@ -1142,7 +1250,9 @@ class JMAtlasPlugin(Star):
                 )
                 return
 
-            yield event.plain_result(f"📥 开始下载新增的 {current - skip} 章...")
+            await event.send(
+                MessageChain([Comp.Plain(f"📥 开始处理新增的 {current - skip} 章下载...")])
+            )
             completed, message = await self._download_and_deliver(
                 event, album_id, skip_photos=skip
             )

@@ -56,6 +56,12 @@
     "hint": "同时下载的章节数量，建议3-5",
     "default": 3
   },
+  "max_concurrent_downloads": {
+    "type": "int",
+    "description": "最大同时下载任务数",
+    "hint": "命令、LLM 和追更下载共用，范围 1-5。超过时排队，修改后需重载插件",
+    "default": 1
+  },
   "max_concurrent_images": {
     "type": "int",
     "description": "最大并发图片数",
@@ -121,6 +127,35 @@
     "description": "撤回延迟（秒）",
     "hint": "发送后多少秒自动撤回，建议30-120",
     "default": 60
+  },
+  "direct_upload_mode": {
+    "type": "string",
+    "description": "文件交付方式",
+    "hint": "auto 在 aiocqhttp/NapCat 中尝试 OneBot 直传，其他平台使用 AstrBot 文件消息；event 始终使用 AstrBot 文件消息；onebot 强制直传，上传失败时保留文件并退还配额",
+    "default": "auto",
+    "options": [
+      "auto",
+      "event",
+      "onebot"
+    ]
+  },
+  "onebot_shared_download_dir": {
+    "type": "string",
+    "description": "OneBot 共享下载目录",
+    "hint": "填写共享目录在 AstrBot 内的绝对路径；onebot_download_dir 有值时，打包文件必须位于此目录下。两项映射都留空时使用本机绝对文件路径",
+    "default": ""
+  },
+  "onebot_download_dir": {
+    "type": "string",
+    "description": "OneBot 侧下载目录",
+    "hint": "填写共享目录在 NapCat 容器中的路径，例如 /data/jm-atlas/downloads。与共享下载目录配合使用",
+    "default": ""
+  },
+  "direct_upload_max_mb": {
+    "type": "int",
+    "description": "直传文件大小上限",
+    "hint": "OneBot 直传前检查文件大小，单位 MB。0 表示不限制",
+    "default": 0
   },
   "session_whitelist": {
     "type": "list",
